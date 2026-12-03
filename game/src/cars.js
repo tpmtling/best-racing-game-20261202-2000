@@ -1,7 +1,7 @@
 // Cars: one body of physics for the player and the rivals, plus the
 // autopilot that drives the rivals (and the screenshot scenes).
 
-import { CARS, PHYSICS, TRACK, BOOST } from './config.js';
+import { CARS, PHYSICS, TRACK, BOOST, NITRO } from './config.js';
 import { nearestSample, sampleAt } from './track.js';
 
 export function makeCar(track, spec, gridSlot, totalCars) {
@@ -35,6 +35,8 @@ export function makeCar(track, spec, gridSlot, totalCars) {
     bestLap: null,
     boostLeft: 0,
     boostCooldown: 0,
+    nitro: NITRO.start,
+    nitroOn: false,
     drift: 0,
     lastLapS: track.samples[at.index].s,
     passedGate: false,
@@ -60,9 +62,18 @@ export function stepCar(track, car, drive, dt, now) {
   let lateral = car.vx * rx + car.vy * ry;
 
   const onGrass = car.offTrack;
+  // Nitro: Shift spends the meter for a second, higher top speed.
+  // Drifting sideways at speed is what refills it.
+  car.nitroOn = !!drive.nitro && car.nitro > 0 && !onGrass && forward > 60;
+  if (car.nitroOn) car.nitro = Math.max(0, car.nitro - NITRO.drain * dt);
+  else if (car.drift > 0.3 && Math.abs(forward) > 160) {
+    car.nitro = Math.min(NITRO.max, car.nitro + NITRO.driftGain * dt);
+  }
   const top = car.boostLeft > 0
     ? spec.top + BOOST.kick
-    : onGrass ? Math.min(spec.top, PHYSICS.grassTop) : spec.top;
+    : car.nitroOn
+      ? spec.top + NITRO.kick
+      : onGrass ? Math.min(spec.top, PHYSICS.grassTop) : spec.top;
 
   if (drive.throttle > 0 && forward < top) {
     forward += spec.accel * drive.throttle * dt * (forward < 0 ? 2.2 : 1);
@@ -183,7 +194,10 @@ export function autopilot(track, car, others, dt, pace = 1) {
       if (aheadOfMe > 0 && dist < 70) throttle = Math.min(throttle, 0.25);
     }
   }
-  return { throttle, steer, handbrake: false };
+  // Rivals spend nitro the way the player is taught to: meter mostly
+  // full and a gentle stretch of road ahead.
+  const nitro = car.nitro > 55 && turnNow < 0.3 && Math.abs(diff) < 0.35;
+  return { throttle, steer, handbrake: false, nitro };
 }
 
 function angleDiff(a, b) {

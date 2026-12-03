@@ -2,7 +2,7 @@
 // so each screenshot is a genuine render of the game's own code in a
 // browser, never edited or composited. A scene runs the physics
 // forward from a fresh race for a fixed number of steps, then the
-// caller draws one frame. ?shot=title|cover|drift|finish
+// caller draws one frame. ?shot=title|cover|drift|battle|finish
 
 import { SCREEN_RACE, SCREEN_RESULTS, startCountdown, stepRace } from './race.js';
 import { autopilot } from './cars.js';
@@ -46,6 +46,16 @@ export function runShot(race, name) {
     // so the slide and its smoke read while the car stays on the road.
     drivePlayer(race, 24, null);
     drivePlayer(race, 0.7, () => ({ throttle: 1, steer: 0.35, handbrake: true }));
+    return;
+  }
+  if (name === 'battle') {
+    skipCountdown(race);
+    // Run with the pack until it bunches at the bottom of the lap,
+    // then throw the car sideways through the group on the handbrake
+    // and punch out on nitro: side-by-side cars, a smoke plume and a
+    // blue flame in one frame.
+    drivePlayer(race, 23.9, null);
+    drivePlayer(race, 0.42, () => ({ throttle: 1, steer: 0.2, handbrake: true }));
     return;
   }
   if (name === 'finish') {

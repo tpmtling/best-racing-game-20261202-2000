@@ -1,7 +1,7 @@
 // The race: screens, timing, positions and particles. It owns no
 // drawing and no keys — render.js draws it, input.js feeds it.
 
-import { RACE } from './config.js';
+import { RACE, NITRO } from './config.js';
 import { makeCar, stepCar, autopilot } from './cars.js';
 
 export const SCREEN_TITLE = 'title';
@@ -26,6 +26,12 @@ export function makeRace(track, specs, playerIndex, seed) {
     results: null,
     // A slow cinematic pan of the track behind the title screen.
     titlePan: 0,
+    // Golden hour deepening into dusk as the race runs: 0 is the
+    // title's late afternoon, 1 is floodlit evening.
+    dusk: 0.3,
+    // Decaying gold flash fired the moment the player gains a place.
+    passFlash: 0,
+    lastPlayerRank: null,
     muted: false,
   };
   return race;
@@ -46,7 +52,12 @@ export function startCountdown(race) {
     car.speed = 0;
     car.vx = 0;
     car.vy = 0;
+    car.nitro = NITRO.start;
+    car.nitroOn = false;
   }
+  race.dusk = 0.3;
+  race.passFlash = 0;
+  race.lastPlayerRank = null;
 }
 
 export function togglePause(race) {
@@ -86,15 +97,18 @@ export function formatTime(seconds) {
 function spawnParticles(race, car, dt) {
   const speed = car.speed;
   if (car.drift > 0.3 && speed > 160) {
-    for (let i = 0; i < 2; i += 1) {
+    // A proper slide throws a thick plume: three puffs a step, fat
+    // and slow to clear, so the drift reads in a still frame.
+    const puffs = car.drift > 0.55 ? 3 : 2;
+    for (let i = 0; i < puffs; i += 1) {
       race.particles.push({
-        x: car.x - Math.cos(car.angle) * 20 + (Math.random() - 0.5) * 18,
-        y: car.y - Math.sin(car.angle) * 20 + (Math.random() - 0.5) * 18,
+        x: car.x - Math.cos(car.angle) * 20 + (Math.random() - 0.5) * 20,
+        y: car.y - Math.sin(car.angle) * 20 + (Math.random() - 0.5) * 20,
         vx: (Math.random() - 0.5) * 40,
         vy: (Math.random() - 0.5) * 40,
-        life: 0.7,
-        max: 0.7,
-        size: 7 + Math.random() * 8,
+        life: 0.85,
+        max: 0.85,
+        size: 8 + Math.random() * 10,
         kind: 'smoke',
       });
     }
@@ -161,6 +175,9 @@ export function stepRace(race, drive, dt) {
     return;
   }
   race.time += dt;
+  // The light fades over roughly the first two minutes of racing.
+  race.dusk = Math.min(1, 0.3 + race.time / 160);
+  if (race.passFlash > 0) race.passFlash = Math.max(0, race.passFlash - dt * 0.9);
   for (const car of race.cars) {
     const input = car === race.player ? drive : autopilot(race.track, car, race.cars, dt);
     stepCar(race.track, car, input, dt, race.time);
@@ -188,6 +205,10 @@ export function stepRace(race, drive, dt) {
   // The race ends when the player finishes, or when every rival has
   // finished ahead of them.
   const rank = positions(race);
+  // Gaining a place fires the gold overtake flash.
+  const myRank = rank.get(race.player);
+  if (race.lastPlayerRank !== null && myRank < race.lastPlayerRank) race.passFlash = 1;
+  race.lastPlayerRank = myRank;
   const playerDone = race.player.finished;
   const allDone = race.cars.every((c) => c.finished);
   if (playerDone || allDone) {

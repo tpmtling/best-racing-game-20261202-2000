@@ -83,8 +83,67 @@ export function buildTrack() {
       return { x: at.x + at.nx * p.off, y: at.y + at.ny * p.off, angle: Math.atan2(at.ty, at.tx) };
     }),
     scenery: scatterScenery(samples, length),
+    brakeBoards: findBrakeBoards(samples, length),
   };
   return track;
+}
+
+// Brake boards: where the road ahead bends hard, a real circuit
+// plants striped boards on the outside of the corner so a driver
+// can pick a braking point. Find the corners by heading change over
+// the next stretch, then plant three boards on the approach.
+function findBrakeBoards(samples, length) {
+  const count = samples.length;
+  const ahead = 18;
+  const turnAt = (i) => {
+    const a = samples[(i + count) % count];
+    const b = samples[(i + ahead) % count];
+    let d = Math.atan2(b.ty, b.tx) - Math.atan2(a.ty, a.tx);
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  };
+  const boards = [];
+  let i = 0;
+  while (i < count) {
+    const t = turnAt(i);
+    if (Math.abs(t) > 0.42) {
+      // Walk to the peak of this corner, then plant the boards.
+      let peak = i;
+      let peakVal = Math.abs(t);
+      let j = i;
+      while (j < count && Math.abs(turnAt(j)) > 0.30) {
+        if (Math.abs(turnAt(j)) > peakVal) {
+          peakVal = Math.abs(turnAt(j));
+          peak = j;
+        }
+        j += 3;
+      }
+      const corner = samples[peak];
+      // The inside of the bend is toward the chord midpoint; the
+      // boards stand on the opposite side.
+      const pA = samples[(peak - 15 + count) % count];
+      const pB = samples[(peak + 15) % count];
+      let ix = (pA.x + pB.x) / 2 - corner.x;
+      let iy = (pA.y + pB.y) / 2 - corner.y;
+      const il = Math.hypot(ix, iy) || 1;
+      ix /= il;
+      iy /= il;
+      for (const back of [190, 128, 68]) {
+        const at = samples[(peak - Math.round(back / TRACK.sampleStep) + count * 2) % count];
+        boards.push({
+          x: at.x - ix * (TRACK.halfWidth + 15),
+          y: at.y - iy * (TRACK.halfWidth + 15),
+          angle: Math.atan2(at.ty, at.tx),
+          flip: turnAt(peak) > 0 ? 1 : -1,
+        });
+      }
+      i = j + 40;
+    } else {
+      i += 3;
+    }
+  }
+  return boards;
 }
 
 // Small helper so pads can be placed while the track object is still

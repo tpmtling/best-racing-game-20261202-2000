@@ -36,11 +36,12 @@ export function makeInput() {
         throttle: up ? 1 : down ? -1 : 0,
         steer: (left ? -1 : 0) + (right ? 1 : 0),
         handbrake: keys.has('Space'),
+        nitro: keys.has('ShiftLeft') || keys.has('ShiftRight'),
       };
     },
     // For the shot scenes and tests: drive without a keyboard.
-    scripted(throttle, steer, handbrake) {
-      return { throttle, steer, handbrake: !!handbrake };
+    scripted(throttle, steer, handbrake, nitro) {
+      return { throttle, steer, handbrake: !!handbrake, nitro: !!nitro };
     },
   };
   return input;
